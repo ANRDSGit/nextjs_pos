@@ -1,0 +1,25 @@
+[package]
+name = "furniture_shop_pos_desktop"
+version = "0.1.0"
+description = "Desktop wrapper for the Furniture Shop POS"
+authors = ["you"]
+edition = "2021"
+rust-version = "1.74"
+build = "build.rs"
+
+[build-dependencies]
+tauri-build = { version = "1", features = [] }
+
+[dependencies]
+dotenvy = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "1", features = [] }
+
+[features]
+# This feature is used by `cargo tauri build`.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.dev]
+incremental = true

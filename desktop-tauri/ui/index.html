@@ -1,0 +1,42 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Starting POS</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+        display: grid;
+        place-items: center;
+        height: 100vh;
+        padding: 24px;
+        background: #0f172a;
+        color: #f1f5f9;
+      }
+      .card { max-width: 520px; width: 100%; text-align: center; }
+      .spinner {
+        width: 40px; height: 40px;
+        border: 3px solid #334155;
+        border-top-color: #38bdf8;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        margin: 0 auto 24px;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      h1 { font-size: 18px; margin: 0 0 8px; font-weight: 600; }
+      p { margin: 0; opacity: 0.7; line-height: 1.5; font-size: 14px; }
+      .hint { margin-top: 16px; font-size: 12px; opacity: 0.45; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="spinner"></div>
+      <h1>Starting the POS server</h1>
+      <p>This window will switch to the app when it's ready.</p>
+      <p class="hint">First launch may take a minute while resources are prepared.</p>
+    </div>
+  </body>
+</html>

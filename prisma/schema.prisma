@@ -1,0 +1,677 @@
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../lib/prisma-client-mysql"
+  engineType    = "binary"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model users {
+  id       Int     @id @default(autoincrement())
+  name     String
+  email    String? @unique(map: "users_email_unique")
+  username String  @unique(map: "users_username_unique") @db.VarChar(50)
+  password String  @db.VarChar(255)
+
+  email_verified_at     DateTime?
+  last_login_at         DateTime?
+  last_login_ip         String?   @db.VarChar(45)
+  failed_login_attempts Int       @default(0)
+  locked_until          DateTime?
+  is_active             Boolean   @default(true)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  user_roles               user_roles[]
+  user_roles_created       user_roles[]               @relation("user_roles_created_by")
+  user_change_logs_target  user_change_logs[]         @relation("user_change_logs_target")
+  user_change_logs_actor   user_change_logs[]         @relation("user_change_logs_actor")
+  superadmin_confirmations superadmin_confirmations[]
+
+  @@index([is_active], map: "users_is_active_index")
+  @@index([locked_until], map: "users_locked_until_index")
+  @@map("tbl_user_accounts")
+}
+
+model roles {
+  id         Int       @id @default(autoincrement())
+  name       String
+  guard_name String    @default("web")
+  created_at DateTime?
+  updated_at DateTime?
+
+  user_roles user_roles[]
+
+  @@unique([name, guard_name], map: "roles_name_guard_name_unique")
+  @@map("tbl_user_roles")
+}
+
+model user_roles {
+  user_id            Int
+  role_id            Int
+  created_at         DateTime @default(now())
+  created_by_user_id Int?
+
+  users      users  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  roles      roles  @relation(fields: [role_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  created_by users? @relation("user_roles_created_by", fields: [created_by_user_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@id([user_id, role_id])
+  @@unique([user_id], map: "user_roles_user_unique")
+  @@index([role_id], map: "user_roles_role_id_index")
+  @@index([created_by_user_id], map: "user_roles_created_by_index")
+  @@map("tbl_user_account_roles")
+}
+
+model user_change_logs {
+  id                 BigInt   @id @default(autoincrement())
+  target_user_id     Int
+  changed_by_user_id Int
+  action             String   @db.VarChar(50)
+  old_values         Json?
+  new_values         Json?
+  change_reason      String?  @db.VarChar(255)
+  changed_at         DateTime @default(now())
+
+  target_user     users @relation("user_change_logs_target", fields: [target_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  changed_by_user users @relation("user_change_logs_actor", fields: [changed_by_user_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([target_user_id], map: "user_change_logs_target_index")
+  @@index([changed_by_user_id], map: "user_change_logs_changed_by_index")
+  @@index([changed_at], map: "user_change_logs_changed_at_index")
+  @@map("tbl_user_change_logs")
+}
+
+model superadmin_confirmations {
+  token               String    @id @db.Char(36)
+  super_admin_user_id Int
+  issued_at           DateTime  @default(now())
+  expires_at          DateTime
+  used_at             DateTime?
+
+  super_admin_user users @relation(fields: [super_admin_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([super_admin_user_id], map: "superadmin_confirmations_user_index")
+  @@index([expires_at], map: "superadmin_confirmations_expires_index")
+  @@map("tbl_user_superadmin_confirmations")
+}
+
+model customers {
+  id Int @id @default(autoincrement())
+
+  name  String
+  email String? @unique(map: "customers_email_unique")
+  phone String? @unique(map: "customers_phone_unique") @db.VarChar(50)
+
+  address String? @db.Text
+
+  latitude  Decimal? @db.Decimal(10, 7)
+  longitude Decimal? @db.Decimal(10, 7)
+  place_id  String?  @db.VarChar(191)
+  map_url   String?  @db.VarChar(500)
+
+  credit_enabled Boolean  @default(false)
+  credit_limit   Decimal? @db.Decimal(12, 2)
+  credit_balance Decimal  @default(0) @db.Decimal(12, 2)
+
+  notes      String?   @db.Text
+  is_active  Boolean   @default(true)
+  created_at DateTime?
+  updated_at DateTime?
+
+  credit_ledger customer_credit_ledger[]
+
+  @@index([is_active], map: "customers_is_active_index")
+  @@index([name], map: "customers_name_index")
+  @@index([credit_enabled], map: "customers_credit_enabled_index")
+  @@index([created_at], map: "customers_created_at_index")
+  @@map("tbl_customers")
+}
+
+model customer_credit_ledger {
+  id BigInt @id @default(autoincrement())
+
+  customer_id   Int
+  amount_delta  Decimal @db.Decimal(12, 2)
+  balance_after Decimal @db.Decimal(12, 2)
+
+  action             String   @db.VarChar(50)
+  reference_type     String?  @db.VarChar(50)
+  reference_id       BigInt?
+  note               String?  @db.VarChar(255)
+  created_by_user_id Int?
+  created_at         DateTime @default(now())
+
+  customer customers @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([customer_id], map: "customer_credit_ledger_customer_index")
+  @@index([created_at], map: "customer_credit_ledger_created_at_index")
+  @@index([reference_type, reference_id], map: "customer_credit_ledger_reference_index")
+  @@index([created_by_user_id], map: "customer_credit_ledger_created_by_user_index")
+  @@map("tbl_customer_credit_ledger")
+}
+
+model product_categories {
+  id Int @id @default(autoincrement())
+
+  name        String    @db.VarChar(191)
+  slug        String    @db.VarChar(191)
+  description String?   @db.Text
+  is_active   Boolean   @default(true)
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  products               products[]
+  offer_product_category offer_product_category[]
+
+  @@unique([slug], map: "product_categories_slug_unique")
+  @@index([name], map: "product_categories_name_index")
+  @@index([is_active], map: "product_categories_is_active_index")
+  @@map("tbl_product_categories")
+}
+
+model settings {
+  id         Int      @id @default(autoincrement())
+  group      String   @db.VarChar(64)
+  name       String   @db.VarChar(191)
+  payload    String   @db.LongText
+  created_at DateTime?
+  updated_at DateTime?
+
+  @@unique([group, name], name: "group_name")
+  @@index([group], map: "idx_settings_group")
+  @@index([name], map: "idx_settings_name")
+  @@map("tbl_settings")
+}
+
+model products {
+  id Int @id @default(autoincrement())
+
+  name    String
+  sku     String? @unique(map: "products_sku_unique") @db.VarChar(100)
+  barcode String? @unique(map: "products_barcode_unique") @db.VarChar(100)
+
+  // Stored as `category` in DB to match the requested PRODUCTS table.
+  category_id Int? @map("category")
+
+  // Stored as `base_cost` / `base_price` in DB to match the requested PRODUCTS table.
+  cost  Decimal @default(0) @map("base_cost") @db.Decimal(12, 2)
+  price Decimal @default(0) @map("base_price") @db.Decimal(12, 2)
+
+  is_active   Boolean @default(true)
+  is_featured Boolean @default(false)
+
+  description String? @db.Text
+  url         String? @db.VarChar(500)
+  tags        String? @db.Text
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  product_categories product_categories?  @relation(fields: [category_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  variations         product_variations[]
+  images             product_images[]
+  offer_product       offer_product[]
+
+  supplier_products supplier_products[]
+  stocks            stocks[]
+  stock_batches     stock_batches[]
+  stock_movements   stock_movements[]
+  purchase_order_items purchase_order_items[]
+
+  @@index([category_id], map: "products_category_index")
+  @@index([name], map: "products_name_index")
+  @@index([is_active], map: "products_is_active_index")
+  @@map("tbl_products")
+}
+
+model product_variations {
+  id Int @id @default(autoincrement())
+
+  product_id Int
+
+  sku      String  @unique(map: "product_variations_sku_unique") @db.VarChar(100)
+  size     String? @db.VarChar(100)
+  color    String? @db.VarChar(100)
+  material String? @db.VarChar(100)
+
+  cost_price    Decimal @default(0) @db.Decimal(12, 2)
+  selling_price Decimal @default(0) @db.Decimal(12, 2)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  products products                   @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  images   product_variation_images[]
+
+  variation_stock           product_variation_stocks?
+  variation_stock_batches   product_variation_stock_batches[]
+  variation_stock_movements product_variation_stock_movements[]
+  purchase_order_items      purchase_order_items[]
+
+  @@unique([product_id, size, color, material], map: "product_variations_product_attributes_unique")
+  @@index([product_id], map: "product_variations_product_index")
+  @@map("tbl_product_variations")
+}
+
+model product_images {
+  id Int @id @default(autoincrement())
+
+  product_id Int
+  image_url  String    @db.VarChar(500)
+  sort_order Int       @default(0)
+  created_at DateTime? @default(now())
+
+  products products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([product_id, sort_order], map: "product_images_product_sort_unique")
+  @@index([product_id], map: "product_images_product_index")
+  @@map("tbl_product_images")
+}
+
+model product_variation_images {
+  id Int @id @default(autoincrement())
+
+  variation_id Int
+  image_url    String    @db.VarChar(500)
+  sort_order   Int       @default(0)
+  created_at   DateTime? @default(now())
+
+  product_variations product_variations @relation(fields: [variation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([variation_id, sort_order], map: "product_variation_images_variation_sort_unique")
+  @@index([variation_id], map: "product_variation_images_variation_index")
+  @@map("tbl_product_variation_images")
+}
+
+enum OfferType {
+  percentage
+  fixed
+}
+
+model offers {
+  id Int @id @default(autoincrement())
+
+  title       String   @db.VarChar(191)
+  description String?  @db.Text
+
+  start_date      DateTime
+  expiration_date DateTime?
+
+  offer_type OfferType @default(percentage)
+  bulk_offer Decimal?  @db.Decimal(12, 2)
+
+  is_active Boolean @default(true)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  offer_product          offer_product[]
+  offer_product_category offer_product_category[]
+  offer_supplier         offer_supplier[]
+
+  @@index([is_active], map: "offers_is_active_index")
+  @@index([start_date], map: "offers_start_date_index")
+  @@index([expiration_date], map: "offers_expiration_date_index")
+  @@map("tbl_offers")
+}
+
+model offer_product {
+  id Int @id @default(autoincrement())
+
+  offer_id   Int
+  product_id Int
+
+  // When NULL, fall back to offers.bulk_offer
+  offer_amount Decimal? @db.Decimal(12, 2)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  offers   offers   @relation(fields: [offer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  products products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([offer_id, product_id], map: "offer_product_offer_product_unique")
+  @@index([offer_id], map: "offer_product_offer_index")
+  @@index([product_id], map: "offer_product_product_index")
+  @@map("tbl_offer_product")
+}
+
+model offer_product_category {
+  id Int @id @default(autoincrement())
+
+  offer_id            Int
+  product_category_id Int
+
+  // When NULL, fall back to offers.bulk_offer
+  offer_amount Decimal? @db.Decimal(12, 2)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  offers            offers            @relation(fields: [offer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  product_categories product_categories @relation(fields: [product_category_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([offer_id, product_category_id], map: "offer_product_category_offer_category_unique")
+  @@index([offer_id], map: "offer_product_category_offer_index")
+  @@index([product_category_id], map: "offer_product_category_category_index")
+  @@map("tbl_offer_product_category")
+}
+
+model suppliers {
+  id Int @id @default(autoincrement())
+
+  name  String @db.VarChar(255)
+  email String? @unique(map: "suppliers_email_unique") @db.VarChar(255)
+  phone String? @unique(map: "suppliers_phone_unique") @db.VarChar(50)
+
+  address String? @db.Text
+
+  latitude  Decimal? @db.Decimal(10, 7)
+  longitude Decimal? @db.Decimal(10, 7)
+  place_id  String?  @db.VarChar(191)
+  map_url   String?  @db.VarChar(500)
+
+  notes     String?  @db.Text
+  is_active Boolean  @default(true)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  supplier_products                 supplier_products[]
+  stocks                            stocks[]
+  stock_batches                      stock_batches[]
+  product_variation_stocks           product_variation_stocks[]
+  product_variation_stock_batches    product_variation_stock_batches[]
+  offer_supplier                     offer_supplier[]
+  purchase_orders                    purchase_orders[]
+
+  @@index([is_active], map: "suppliers_is_active_index")
+  @@index([name], map: "suppliers_name_index")
+  @@index([created_at], map: "suppliers_created_at_index")
+  @@map("tbl_suppliers")
+}
+
+model supplier_products {
+  id Int @id @default(autoincrement())
+
+  supplier_id Int
+  product_id  Int
+
+  supplier_sku String?  @db.VarChar(100)
+  default_cost Decimal? @db.Decimal(12, 2)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  suppliers suppliers @relation(fields: [supplier_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  products  products  @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([supplier_id, product_id], map: "supplier_products_supplier_product_unique")
+  @@index([supplier_id], map: "supplier_products_supplier_index")
+  @@index([product_id], map: "supplier_products_product_index")
+  @@map("tbl_supplier_products")
+}
+
+model stocks {
+  id Int @id @default(autoincrement())
+
+  product_id  Int
+  supplier_id Int?
+
+  quantity  Int    @default(0)
+  min_stock Int    @default(0)
+  status    String @default("in_stock") @db.VarChar(50)
+
+  cost  Decimal @default(0) @db.Decimal(12, 2)
+  price Decimal @default(0) @db.Decimal(12, 2)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  products  products  @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  suppliers suppliers? @relation(fields: [supplier_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@unique([product_id], map: "stocks_product_unique")
+  @@index([supplier_id], map: "stocks_supplier_index")
+  @@index([quantity], map: "stocks_quantity_index")
+  @@map("tbl_stocks")
+}
+
+model stock_batches {
+  id BigInt @id @default(autoincrement())
+
+  product_id  Int
+  supplier_id Int?
+
+  batch_reference String? @db.VarChar(191)
+
+  original_quantity  Int
+  remaining_quantity Int
+
+  unit_cost  Decimal @default(0) @db.Decimal(12, 2)
+  unit_price Decimal @default(0) @db.Decimal(12, 2)
+
+  received_at DateTime
+  source_type String   @db.VarChar(50)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  products  products   @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  suppliers suppliers? @relation(fields: [supplier_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  stock_movements stock_movements[]
+
+  @@index([product_id], map: "stock_batches_product_index")
+  @@index([supplier_id], map: "stock_batches_supplier_index")
+  @@index([received_at], map: "stock_batches_received_at_index")
+  @@index([remaining_quantity], map: "stock_batches_remaining_qty_index")
+  @@map("tbl_stock_batches")
+}
+
+model stock_movements {
+  id BigInt @id @default(autoincrement())
+
+  product_id     Int
+  stock_batch_id BigInt?
+
+  quantity Int
+  unit_cost Decimal? @db.Decimal(12, 2)
+
+  movement_type String @db.VarChar(50)
+
+  reference_type String? @db.VarChar(191)
+  reference_id   BigInt?
+
+  remaining_quantity_after Int?
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  products      products      @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  stock_batches stock_batches? @relation(fields: [stock_batch_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([product_id], map: "stock_movements_product_index")
+  @@index([stock_batch_id], map: "stock_movements_batch_index")
+  @@index([created_at], map: "stock_movements_created_at_index")
+  @@index([reference_type, reference_id], map: "stock_movements_reference_index")
+  @@map("tbl_stock_movements")
+}
+
+model product_variation_stocks {
+  id Int @id @default(autoincrement())
+
+  variation_id Int
+  supplier_id  Int?
+
+  quantity  Int    @default(0)
+  min_stock Int    @default(0)
+  status    String @default("in_stock") @db.VarChar(50)
+
+  cost  Decimal @default(0) @db.Decimal(12, 2)
+  price Decimal @default(0) @db.Decimal(12, 2)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  product_variations product_variations @relation(fields: [variation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  suppliers          suppliers?         @relation(fields: [supplier_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@unique([variation_id], map: "variation_stocks_variation_unique")
+  @@index([supplier_id], map: "variation_stocks_supplier_index")
+  @@index([quantity], map: "variation_stocks_quantity_index")
+  @@map("tbl_product_variation_stocks")
+}
+
+model product_variation_stock_batches {
+  id BigInt @id @default(autoincrement())
+
+  variation_id Int
+  supplier_id  Int?
+
+  batch_reference String? @db.VarChar(191)
+
+  original_quantity  Int
+  remaining_quantity Int
+
+  unit_cost  Decimal @default(0) @db.Decimal(12, 2)
+  unit_price Decimal @default(0) @db.Decimal(12, 2)
+
+  received_at DateTime
+  source_type String   @db.VarChar(50)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  product_variations product_variations @relation(fields: [variation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  suppliers          suppliers?         @relation(fields: [supplier_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  product_variation_stock_movements product_variation_stock_movements[]
+
+  @@index([variation_id], map: "variation_stock_batches_variation_index")
+  @@index([supplier_id], map: "variation_stock_batches_supplier_index")
+  @@index([received_at], map: "variation_stock_batches_received_at_index")
+  @@index([remaining_quantity], map: "variation_stock_batches_remaining_qty_index")
+  @@map("tbl_product_variation_stock_batches")
+}
+
+model product_variation_stock_movements {
+  id BigInt @id @default(autoincrement())
+
+  variation_id    Int
+  stock_batch_id  BigInt?
+
+  quantity Int
+  unit_cost Decimal? @db.Decimal(12, 2)
+
+  movement_type String @db.VarChar(50)
+
+  reference_type String? @db.VarChar(191)
+  reference_id   BigInt?
+
+  remaining_quantity_after Int?
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  product_variations              product_variations               @relation(fields: [variation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  product_variation_stock_batches product_variation_stock_batches? @relation(fields: [stock_batch_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([variation_id], map: "variation_stock_movements_variation_index")
+  @@index([stock_batch_id], map: "variation_stock_movements_batch_index")
+  @@index([created_at], map: "variation_stock_movements_created_at_index")
+  @@index([reference_type, reference_id], map: "variation_stock_movements_reference_index")
+  @@map("tbl_product_variation_stock_movements")
+}
+
+model offer_supplier {
+  id Int @id @default(autoincrement())
+
+  offer_id     Int
+  supplier_id  Int
+
+  offer_amount Decimal? @db.Decimal(12, 2)
+
+  created_at DateTime?
+  updated_at DateTime?
+
+  offers    offers    @relation(fields: [offer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  suppliers suppliers @relation(fields: [supplier_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([offer_id, supplier_id], map: "offer_supplier_offer_supplier_unique")
+  @@index([offer_id], map: "offer_supplier_offer_index")
+  @@index([supplier_id], map: "offer_supplier_supplier_index")
+  @@map("tbl_offer_supplier")
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+model purchase_orders {
+  id BigInt @id @default(autoincrement())
+
+  po_number      String   @unique(map: "purchase_orders_po_number_unique") @db.VarChar(100)
+  supplier_id    Int
+  order_date     DateTime @default(now())
+  expected_date  DateTime?
+  status         PurchaseOrderStatus @default(DRAFT)
+
+  subtotal       Decimal @default(0) @db.Decimal(12, 2)
+  tax_amount     Decimal @default(0) @db.Decimal(12, 2)
+  total_amount   Decimal @default(0) @db.Decimal(12, 2)
+
+  notes          String?  @db.Text
+  terms          String?  @db.Text
+
+  created_by_user_id Int?
+  approved_by_user_id Int?
+  approved_at    DateTime?
+
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  suppliers      suppliers @relation(fields: [supplier_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  items          purchase_order_items[]
+
+  @@index([supplier_id], map: "purchase_orders_supplier_index")
+  @@index([po_number], map: "purchase_orders_po_number_index")
+  @@index([status], map: "purchase_orders_status_index")
+  @@index([order_date], map: "purchase_orders_order_date_index")
+  @@index([created_by_user_id], map: "purchase_orders_created_by_index")
+  @@map("tbl_purchase_orders")
+}
+
+model purchase_order_items {
+  id BigInt @id @default(autoincrement())
+
+  purchase_order_id BigInt
+  product_id        Int?
+  variation_id      Int?
+
+  quantity          Int
+  unit_cost         Decimal @db.Decimal(12, 2)
+  total_cost        Decimal @db.Decimal(12, 2)
+
+  notes             String? @db.Text
+
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  purchase_orders    purchase_orders     @relation(fields: [purchase_order_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  products           products?           @relation(fields: [product_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  product_variations product_variations? @relation(fields: [variation_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([purchase_order_id], map: "purchase_order_items_po_index")
+  @@index([product_id], map: "purchase_order_items_product_index")
+  @@index([variation_id], map: "purchase_order_items_variation_index")
+  @@map("tbl_purchase_order_items")
+}

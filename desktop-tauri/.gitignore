@@ -1,0 +1,13 @@
+/src-tauri/target/
+/src-tauri/.tauri/
+
+# Generated bundle resources (populated by packaging scripts)
+/src-tauri/resources/nextapp/
+/src-tauri/resources/node/*
+!/src-tauri/resources/node/placeholder.txt
+!/src-tauri/resources/.gitkeep
+
+# Bootstrapper build artifacts
+/bootstrapper/src-tauri/target/
+/bootstrapper/src-tauri/.tauri/
+/bootstrapper/payload/*.exe
